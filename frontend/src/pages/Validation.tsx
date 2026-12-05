@@ -131,7 +131,7 @@ function Onboarding() {
             <Btn kind="primary" onClick={run} busy={app.busy.demo} disabled={app.health.status !== 'ok'}>Run demo pipeline</Btn>
             <Btn onClick={() => go('data')}>Go to Data &amp; training</Btn>
           </div>
-          {app.health.status === 'down' && <p className="t-red" style={{ fontSize: 13 }}>The API at {api.BASE} is not reachable. Start the backend with <span className="mono">uvicorn app.main:app --reload</span> in the backend folder.</p>}
+          {app.health.status === 'down' && <p className="t-red" style={{ fontSize: 15 }}>The API at {api.BASE} is not reachable. Start the backend with <span className="mono">uvicorn app.main:app --reload</span> in the backend folder.</p>}
         </div>
         <div className="r">
           <div className="k" style={{ marginBottom: 6 }}>Pipeline</div>
