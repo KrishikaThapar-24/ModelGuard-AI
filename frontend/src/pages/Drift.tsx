@@ -169,7 +169,7 @@ export function Drift() {
         <Card title={app.busy.drift || app.busy.driftDemo ? 'Comparing files…' : 'Ready to compare'} note="PSI · KS · chi-square">
           <div className="grid-3">
             {[['Population stability', 'Ten quantile bins from the reference file; PSI per shared column.'], ['Distribution tests', 'Two-sample KS for numeric columns, chi-square homogeneity for categories.'], ['Bands', 'Low below 0.10, moderate to 0.25, high above. Results are logged to the audit trail.']].map(([t, d]) => (
-              <div key={t}><b style={{ fontSize: 13.5 }}>{t}</b><p className="hint" style={{ marginTop: 4 }}>{d}</p></div>
+              <div key={t}><b style={{ fontSize: 15.5 }}>{t}</b><p className="hint" style={{ marginTop: 4 }}>{d}</p></div>
             ))}
           </div>
           {(app.busy.drift || app.busy.driftDemo) && <Bar value={60} color="var(--accent)" />}
