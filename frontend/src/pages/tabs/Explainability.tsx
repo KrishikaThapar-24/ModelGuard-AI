@@ -123,7 +123,7 @@ export function Explainability({ report }: { report: Obj }) {
           const facts = Object.entries(r.values).slice(0, 4).map(([k, v]) => `${(SHORT[k] || k).split('_')[0]} ${fmtVal(k, v)}`).join(' · ')
           return (
             <Card key={r.row} title={`Row ${r.row}`} note={<Pill tone={tone}>{pct(risk)} default risk</Pill>}
-              foot={<span className="mono" style={{ fontSize: 11.5 }}>{facts} · base {f(r.base_value)} · actual {r.actual ? 'default' : 'repaid'}</span>}>
+              foot={<span className="mono" style={{ fontSize: 13.5 }}>{facts} · base {f(r.base_value)} · actual {r.actual ? 'default' : 'repaid'}</span>}>
               <div className="bars" style={{ gap: 11 }}>
                 {contrib.map((c) => (
                   <div className="local-row" key={c.feature}>
