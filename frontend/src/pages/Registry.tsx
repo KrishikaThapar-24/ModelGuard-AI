@@ -75,7 +75,7 @@ export function Registry() {
                     const st = statusOf(x.status)
                     return (
                       <tr key={x.model_id} className={`click${x.model_id === sel ? ' sel' : ''}`} onClick={() => setSel(x.model_id)}>
-                        <td><b style={{ color: 'var(--text)' }}>{MODEL_LABEL[x.model_type]}</b><div className="mono faint" style={{ fontSize: 11 }}>{x.model_id}</div></td>
+                        <td><b style={{ color: 'var(--text)' }}>{MODEL_LABEL[x.model_type]}</b><div className="mono faint" style={{ fontSize: 13 }}>{x.model_id}</div></td>
                         <td className="m">v{x.version}</td>
                         <td className="m muted nw">{x.split_strategy === 'out_of_time' ? 'out-of-time' : 'random'}</td>
                         <td className="m r">{f(x.latest_metrics?.roc_auc)}</td>
