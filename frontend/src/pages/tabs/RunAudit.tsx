@@ -54,7 +54,7 @@ export function RunAudit({ report }: { report: Obj }) {
                       <td className="m">{e.model_id === ds ? 'dataset' : e.model_id}</td>
                       <td className="b">{actionLabel(e)}</td>
                       <td className="m muted nw">{e.actor}</td>
-                      <td className="m muted" style={{ fontSize: 12 }}>{auditDetails(e)}</td>
+                      <td className="m muted" style={{ fontSize: 14 }}>{auditDetails(e)}</td>
                     </tr>
                   ))}
                 </tbody>
