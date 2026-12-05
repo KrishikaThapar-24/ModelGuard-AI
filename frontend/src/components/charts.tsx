@@ -2,6 +2,18 @@ import { useId } from 'react'
 import type { Obj } from '../api'
 import { dot } from '../format'
 
+
+/** Chart colours come from the CSS tokens in styles.css, so a theme change restyles the charts too. */
+const VARS = { accent: '--accent', amber: '--amber', green: '--green', blue: '--blue', red: '--red', text: '--text', dim: '--dim', faint: '--faint', bg: '--bg', raise: '--raise', line: '--line', line2: '--line-2', line3: '--line-3', panel2: '--panel-2' }
+type Palette = Record<keyof typeof VARS, string>
+let C: Palette = Object.fromEntries(Object.keys(VARS).map((k) => [k, '#888'])) as Palette
+export function readPalette() {
+  if (typeof document === 'undefined') return
+  const cs = getComputedStyle(document.documentElement)
+  C = Object.fromEntries(Object.entries(VARS).map(([k, v]) => [k, cs.getPropertyValue(v).trim() || '#888'])) as Palette
+}
+readPalette()
+
 const W = 400, H = 260, L = 36, R = 14, T = 16, B = 30
 const px = (x: number) => L + x * (W - L - R)
 const py = (y: number, lo = 0, hi = 1) => T + (1 - (y - lo) / (hi - lo)) * (H - T - B)
@@ -11,14 +23,14 @@ function Grid({ yTicks = [0, 0.5, 1], xTicks = [0, 0.25, 0.5, 0.75, 1], lo = 0, 
   return (
     <g>
       <defs>
-        <pattern id={`g${pid}`} width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#2a2925" /></pattern>
+        <pattern id={`g${pid}`} width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill={C.line} /></pattern>
       </defs>
       <rect x={L} y={T} width={W - L - R} height={H - T - B} fill={`url(#g${pid})`} />
-      {yTicks.map((t) => <line key={`y${t}`} x1={L} x2={W - R} y1={py(t, lo, hi)} y2={py(t, lo, hi)} stroke="#1f1e1b" />)}
-      {xTicks.map((t) => <line key={`x${t}`} y1={T} y2={H - B} x1={px(t)} x2={px(t)} stroke="#1f1e1b" />)}
-      <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#3a3934" />
-      <line x1={L} x2={L} y1={T} y2={H - B} stroke="#3a3934" />
-      <g fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#75716a">
+      {yTicks.map((t) => <line key={`y${t}`} x1={L} x2={W - R} y1={py(t, lo, hi)} y2={py(t, lo, hi)} stroke={C.raise} />)}
+      {xTicks.map((t) => <line key={`x${t}`} y1={T} y2={H - B} x1={px(t)} x2={px(t)} stroke={C.raise} />)}
+      <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke={C.line2} />
+      <line x1={L} x2={L} y1={T} y2={H - B} stroke={C.line2} />
+      <g fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.faint}>
         {yTicks.map((t) => <text key={`yl${t}`} x={L - 8} y={py(t, lo, hi) + 3} textAnchor="end">{t === 0 ? '0' : dot(t, 2).replace(/0$/, '')}</text>)}
         {xTicks.map((t) => <text key={`xl${t}`} x={px(t)} y={H - B + 16} textAnchor="middle">{t === 0 ? '0' : t === 1 ? '1' : xFmt(t)}</text>)}
       </g>
@@ -36,27 +48,27 @@ export function RocChart({ points, op, auc, compare, compareLabel }: { points: O
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ROC curve, AUC ${auc ?? ''}`}>
       <defs>
-        <linearGradient id={`a${gid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ff8a4c" stopOpacity=".28" /><stop offset="1" stopColor="#ff8a4c" stopOpacity=".04" /></linearGradient>
+        <linearGradient id={`a${gid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={C.accent} stopOpacity=".28" /><stop offset="1" stopColor={C.accent} stopOpacity=".04" /></linearGradient>
       </defs>
       <Grid />
-      <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke="#4a4842" strokeDasharray="3 4" />
+      <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke={C.line3} strokeDasharray="3 4" />
       <path d={`${d} L${px(1)} ${py(0)} L${px(0)} ${py(0)} Z`} fill={`url(#a${gid})`} />
-      {compare && <path d={path(compare)} fill="none" stroke="#9c978b" strokeWidth="1.3" strokeDasharray="4 3" />}
-      <path d={d} fill="none" stroke="#ff8a4c" strokeWidth="2" strokeLinejoin="round" />
+      {compare && <path d={path(compare)} fill="none" stroke={C.dim} strokeWidth="1.3" strokeDasharray="4 3" />}
+      <path d={d} fill="none" stroke={C.accent} strokeWidth="2" strokeLinejoin="round" />
       {opx !== null && opy !== null && (
         <g>
-          <circle cx={opx} cy={opy} r="5" fill="#0d0d0b" stroke="#edeae2" strokeWidth="1.6" />
+          <circle cx={opx} cy={opy} r="5" fill={C.bg} stroke={C.text} strokeWidth="1.6" />
           <g transform={`translate(${labelLeft ? opx - 128 : opx + 10}, ${Math.min(opy + 8, H - B - 26)})`}>
-            <rect width="118" height="22" rx="4" fill="#1d1c19" stroke="#33322d" />
-            <text x="9" y="15" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#edeae2">t={op!.threshold.toFixed(2)} TPR {dot(op!.tpr, 2)} FPR {dot(op!.fpr, 2)}</text>
+            <rect width="118" height="22" rx="4" fill={C.panel2} stroke={C.line2} />
+            <text x="9" y="15" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.text}>t={op!.threshold.toFixed(2)} TPR {dot(op!.tpr, 2)} FPR {dot(op!.fpr, 2)}</text>
           </g>
         </g>
       )}
       {compare && compareLabel && (
-        <g fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#9c978b">
-          <line x1={W - R - 118} x2={W - R - 100} y1={py(0.1)} y2={py(0.1)} stroke="#ff8a4c" strokeWidth="2" />
+        <g fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.dim}>
+          <line x1={W - R - 118} x2={W - R - 100} y1={py(0.1)} y2={py(0.1)} stroke={C.accent} strokeWidth="2" />
           <text x={W - R - 95} y={py(0.1) + 3}>current</text>
-          <line x1={W - R - 118} x2={W - R - 100} y1={py(0.1) + 14} y2={py(0.1) + 14} stroke="#9c978b" strokeDasharray="4 3" />
+          <line x1={W - R - 118} x2={W - R - 100} y1={py(0.1) + 14} y2={py(0.1) + 14} stroke={C.dim} strokeDasharray="4 3" />
           <text x={W - R - 95} y={py(0.1) + 17}>{compareLabel}</text>
         </g>
       )}
@@ -88,18 +100,18 @@ export function ScoreChart({ dist, threshold }: { dist: Obj; threshold: number }
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Score distributions by outcome, KS ${dist.ks} at ${dist.ks_at}`}>
       <Grid yTicks={[0]} />
-      <path d={area(dist.repaid)} fill="#7da8ff" fillOpacity=".2" />
-      <path d={line(dist.repaid)} fill="none" stroke="#7da8ff" strokeWidth="1.8" />
-      <path d={area(dist.defaulted)} fill="#ff8a4c" fillOpacity=".22" />
-      <path d={line(dist.defaulted)} fill="none" stroke="#ff8a4c" strokeWidth="1.8" />
-      <line x1={tx} x2={tx} y1={T + 8} y2={H - B} stroke="#edeae2" strokeDasharray="2 3" />
-      <text x={tx} y={T + 4} textAnchor={close && kx! > tx ? 'end' : 'middle'} fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#edeae2">cut {threshold.toFixed(2)}</text>
+      <path d={area(dist.repaid)} fill={C.blue} fillOpacity=".2" />
+      <path d={line(dist.repaid)} fill="none" stroke={C.blue} strokeWidth="1.8" />
+      <path d={area(dist.defaulted)} fill={C.accent} fillOpacity=".22" />
+      <path d={line(dist.defaulted)} fill="none" stroke={C.accent} strokeWidth="1.8" />
+      <line x1={tx} x2={tx} y1={T + 8} y2={H - B} stroke={C.text} strokeDasharray="2 3" />
+      <text x={tx} y={T + 4} textAnchor={close && kx! > tx ? 'end' : 'middle'} fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.text}>cut {threshold.toFixed(2)}</text>
       {kx !== null && (
         <g>
-          <line x1={kx} x2={kx} y1={T + 22} y2={H - B} stroke="#f5c451" strokeDasharray="4 3" />
+          <line x1={kx} x2={kx} y1={T + 22} y2={H - B} stroke={C.amber} strokeDasharray="4 3" />
           <g transform={`translate(${kx > W - 110 ? kx - 92 : kx + 6}, ${T + 22})`}>
-            <rect width="86" height="20" rx="4" fill="#1d1a12" stroke="#5c4a1c" />
-            <text x="8" y="14" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#f5c451">max gap {dot(dist.ks_at, 2)}</text>
+            <rect width="86" height="20" rx="4" fill={C.panel2} stroke={C.amber} strokeOpacity=".45" />
+            <text x="8" y="14" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.amber}>max gap {dot(dist.ks_at, 2)}</text>
           </g>
         </g>
       )}
@@ -118,11 +130,11 @@ export function CalibrationChart({ bins }: { bins: Obj[] }) {
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Calibration curve: observed default rate against mean predicted probability">
       <Grid yTicks={ticks} lo={0} hi={hi} xTicks={ticks.map((t) => t / hi)} xFmt={(v) => dot(Math.round(v * hi * 100) / 100, 1)} />
-      <line x1={sx(0)} y1={sy(0)} x2={sx(hi)} y2={sy(hi)} stroke="#7fd99a" strokeDasharray="4 4" strokeWidth="1.3" />
-      <text x={sx(0) + 10} y={sy(hi) + 16} textAnchor="start" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="10" fill="#7fd99a">perfect calibration</text>
-      {bins.map((b, i) => <line key={i} x1={pts[i][0]} x2={pts[i][0]} y1={pts[i][1]} y2={sy(b.mean_predicted)} stroke="#ff8a4c" strokeOpacity=".25" />)}
-      <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="#ff8a4c" strokeWidth="2" strokeLinejoin="round" />
-      {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="3.6" fill="#0d0d0b" stroke="#ff8a4c" strokeWidth="1.8"><title>{`Bin ${bins[i].bin}: predicted ${bins[i].mean_predicted}, observed ${bins[i].observed_rate}`}</title></circle>)}
+      <line x1={sx(0)} y1={sy(0)} x2={sx(hi)} y2={sy(hi)} stroke={C.green} strokeDasharray="4 4" strokeWidth="1.3" />
+      <text x={sx(0) + 10} y={sy(hi) + 16} textAnchor="start" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12" fill={C.green}>perfect calibration</text>
+      {bins.map((b, i) => <line key={i} x1={pts[i][0]} x2={pts[i][0]} y1={pts[i][1]} y2={sy(b.mean_predicted)} stroke={C.accent} strokeOpacity=".25" />)}
+      <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={C.accent} strokeWidth="2" strokeLinejoin="round" />
+      {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="3.6" fill={C.bg} stroke={C.accent} strokeWidth="1.8"><title>{`Bin ${bins[i].bin}: predicted ${bins[i].mean_predicted}, observed ${bins[i].observed_rate}`}</title></circle>)}
     </svg>
   )
 }
@@ -142,21 +154,21 @@ export function TrendChart({ values, labels, limit, height = 240 }: { values: nu
     <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="ROC-AUC across validation runs">
       {ticks.map((v, i) => (
         <g key={i}>
-          <line x1={l} x2={w - r} y1={Y(v)} y2={Y(v)} stroke="#1f1e1b" />
-          <text x={l - 10} y={Y(v) + 4} textAnchor="end" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="11" fill="#75716a">{dot(v, 2)}</text>
+          <line x1={l} x2={w - r} y1={Y(v)} y2={Y(v)} stroke={C.raise} />
+          <text x={l - 10} y={Y(v) + 4} textAnchor="end" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12.5" fill={C.faint}>{dot(v, 2)}</text>
         </g>
       ))}
       {limit != null && (
         <g>
-          <line x1={l} x2={w - r} y1={Y(limit)} y2={Y(limit)} stroke="#f5c451" strokeDasharray="5 4" />
-          <text x={w - r} y={Y(limit) - 6} textAnchor="end" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="11" fill="#f5c451">limit {limit.toFixed(2)}</text>
+          <line x1={l} x2={w - r} y1={Y(limit)} y2={Y(limit)} stroke={C.amber} strokeDasharray="5 4" />
+          <text x={w - r} y={Y(limit) - 6} textAnchor="end" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12.5" fill={C.amber}>limit {limit.toFixed(2)}</text>
         </g>
       )}
-      <polyline points={values.map((v, i) => `${X(i)},${Y(v)}`).join(' ')} fill="none" stroke="#ff8a4c" strokeWidth="2" strokeLinejoin="round" />
+      <polyline points={values.map((v, i) => `${X(i)},${Y(v)}`).join(' ')} fill="none" stroke={C.accent} strokeWidth="2" strokeLinejoin="round" />
       {values.map((v, i) => (
         <g key={i}>
-          <circle cx={X(i)} cy={Y(v)} r={i === values.length - 1 ? 5.5 : 4.5} fill={i === values.length - 1 ? '#ff8a4c' : '#0d0d0b'} stroke="#ff8a4c" strokeWidth="1.8"><title>{`${labels[i]}: ${v.toFixed(3)}`}</title></circle>
-          <text x={X(i)} y={h - 10} textAnchor="middle" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="11" fill="#9c978b">{labels[i]}</text>
+          <circle cx={X(i)} cy={Y(v)} r={i === values.length - 1 ? 5.5 : 4.5} fill={i === values.length - 1 ? C.accent : C.bg} stroke={C.accent} strokeWidth="1.8"><title>{`${labels[i]}: ${v.toFixed(3)}`}</title></circle>
+          <text x={X(i)} y={h - 10} textAnchor="middle" fontFamily="Geist Mono, ui-monospace, Menlo, monospace" fontSize="12.5" fill={C.dim}>{labels[i]}</text>
         </g>
       ))}
     </svg>
@@ -168,7 +180,7 @@ export function Diverge({ value, max }: { value: number; max: number }) {
   const w = Math.min(50, (Math.abs(value) / (max || 1)) * 50)
   return (
     <div className="diverge">
-      <i style={value >= 0 ? { left: '50%', width: `${w}%`, background: '#ff8a4c' } : { right: '50%', width: `${w}%`, background: '#7da8ff' }} />
+      <i style={value >= 0 ? { left: '50%', width: `${w}%`, background: C.accent } : { right: '50%', width: `${w}%`, background: C.blue }} />
       <b />
     </div>
   )
