@@ -39,14 +39,14 @@ export async function getDemoFile(): Promise<File> {
 export async function uploadDataset(file: File, target: string, group: string, time: string, actor: string) {
   const f = new FormData()
   f.append('file', file)
-  f.append('target', target)
+  if (target) f.append('target', target)
   if (group) f.append('group_column', group)
   if (time) f.append('time_column', time)
   f.append('actor', actor)
   return parse(await fetch(`${BASE}/api/datasets`, { method: 'POST', body: f }))
 }
 
-export async function trainModel(p: { dataset_id: string; model_type: string; test_size: number; random_state: number; time_column: string; group_column: string; actor: string }) {
+export async function trainModel(p: { dataset_id: string; model_type: string; test_size: number; random_state: number; time_column: string; group_column: string; target?: string; actor: string }) {
   return parse(await fetch(`${BASE}/api/train`, json({ ...p, time_column: p.time_column || null })))
 }
 
