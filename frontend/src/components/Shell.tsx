@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../state'
+import { readPalette } from './charts'
 import { ago, dot, f0, initials, MODEL_LABEL, MODEL_SHORT, statusOf } from '../format'
 
 export type Route = { page: string; tab?: string }
@@ -8,6 +9,7 @@ export const go = (path: string) => { window.location.hash = `#/${path}` }
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const app = useApp()
   const [open, setOpen] = useState(false)
+  const [theme, setTheme] = useTheme()
   const [palette, setPalette] = useState(false)
   const [policyOpen, setPolicyOpen] = useState(false)
 
@@ -54,6 +56,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           <span className={`dot ${app.health.status === 'ok' ? 'ok' : app.health.status === 'down' ? 'bad' : 'wait'}`} />
           <span>{app.health.status === 'ok' ? `api · ${app.health.ms} ms` : app.health.status === 'down' ? 'api offline' : 'api …'}</span>
         </span>
+        <ThemePicker theme={theme} setTheme={setTheme} />
         <button className="avatar" title={`Signed in as ${app.user}. Click to change.`} onClick={() => {
           const n = window.prompt('Your name (used for audit entries and reviews)', app.user)
           if (n && n.trim().length > 1) app.setUser(n.trim())
@@ -114,7 +117,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </aside>
 
         <main className="main" id="main">
-          {children}
+          <div key={theme} style={{ display: 'contents' }}>{children}</div>
           <footer className="status-bar">
             {app.report ? (
               <>
@@ -209,6 +212,60 @@ function PolicyModal({ onClose }: { onClose: () => void }) {
           <button className="btn" onClick={onClose}>Close</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ---------- Colour themes: each one is a block of CSS variables in styles.css ([data-theme="…"]) ---------- */
+export const THEMES = [
+  { id: 'ember', label: 'Ember', swatch: '#ff8a4c' },
+  { id: 'ocean', label: 'Ocean', swatch: '#4cc3ff' },
+  { id: 'violet', label: 'Violet', swatch: '#a78bfa' },
+  { id: 'emerald', label: 'Emerald', swatch: '#34d399' },
+]
+function applyTheme(id: string) {
+  document.documentElement.dataset.theme = id
+  readPalette()
+}
+function useTheme(): [string, (t: string) => void] {
+  const [theme, set] = useState(() => {
+    let t = 'ember'
+    try { t = localStorage.getItem('mg-theme') || 'ember' } catch { /* storage unavailable */ }
+    if (!THEMES.some((x) => x.id === t)) t = 'ember'
+    applyTheme(t)
+    return t
+  })
+  const setTheme = (t: string) => {
+    applyTheme(t)
+    try { localStorage.setItem('mg-theme', t) } catch { /* storage unavailable */ }
+    set(t)
+  }
+  return [theme, setTheme]
+}
+function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (t: string) => void }) {
+  const [show, setShow] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!show) return
+    const off = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setShow(false) }
+    document.addEventListener('mousedown', off)
+    return () => document.removeEventListener('mousedown', off)
+  }, [show])
+  const cur = THEMES.find((t) => t.id === theme) || THEMES[0]
+  return (
+    <div className="theme-pick" ref={ref}>
+      <button className="theme-btn" aria-label="Change colour theme" aria-expanded={show} onClick={() => setShow((v) => !v)}>
+        <i style={{ background: cur.swatch }} /><span>{cur.label}</span>
+      </button>
+      {show && (
+        <div className="theme-menu" role="menu">
+          {THEMES.map((t) => (
+            <button key={t.id} role="menuitemradio" aria-checked={t.id === theme} className={t.id === theme ? 'on' : ''} onClick={() => { setTheme(t.id); setShow(false) }}>
+              <i style={{ background: t.swatch }} />{t.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
