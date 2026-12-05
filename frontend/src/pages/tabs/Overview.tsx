@@ -108,7 +108,7 @@ export function Overview({ report, previous }: { report: Obj; previous: Obj | nu
         </Card>
         <Card title="Score separation" note={`KS ${f(m.ks)} @ ${dot(report.score_distribution.ks_at, 2)}`}>
           <ScoreChart dist={report.score_distribution} threshold={report.threshold} />
-          <div className="chart-foot" style={{ fontFamily: 'var(--sans)', fontSize: 12 }}>
+          <div className="chart-foot" style={{ fontFamily: 'var(--sans)', fontSize: 14 }}>
             <span className="legend">
               <span><i style={{ background: 'var(--blue)' }} />Repaid (n={report.score_distribution.repaid_n})</span>
               <span><i style={{ background: 'var(--accent)' }} />Defaulted (n={report.score_distribution.defaulted_n})</span>
@@ -227,7 +227,7 @@ export function Overview({ report, previous }: { report: Obj; previous: Obj | nu
 
       <Card title="Limitations of this assessment" note="educational platform, not regulatory certification" noteSans>
         <div className="grid-3" style={{ rowGap: 18 }}>
-          {report.limitations.map((l: string) => <p key={l} className="hint" style={{ color: 'var(--muted)', fontSize: 13 }}>{l}</p>)}
+          {report.limitations.map((l: string) => <p key={l} className="hint" style={{ color: 'var(--muted)', fontSize: 15 }}>{l}</p>)}
         </div>
       </Card>
     </>
