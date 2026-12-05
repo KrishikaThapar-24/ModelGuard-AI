@@ -226,26 +226,47 @@ def explain_model(model_id, rows=3, selection="extremes", background="median"):
     else:
         bg_frame = X_train.sample(min(60, len(X_train)), random_state=7)
 
-    def predict(data):
-        return pipe.predict_proba(pd.DataFrame(data, columns=features))[:, 1]
+    # SHAP's permutation masker needs numbers, so text columns are passed as category codes
+    # and decoded back to their original labels before the pipeline sees them.
+    cats = {c: pd.Index(pd.concat([X_train[c], X_test[c]]).dropna().astype(str).unique())
+            for c in features if not pd.api.types.is_numeric_dtype(X_train[c])}
 
+    def encode(frame):
+        out = frame[features].copy()
+        for c, idx in cats.items():
+            out[c] = idx.get_indexer(out[c].astype(str).where(out[c].notna(), None)).astype(float)
+            out.loc[out[c] < 0, c] = np.nan
+        return out.astype(float)
+
+    def decode(data):
+        frame = pd.DataFrame(np.asarray(data, dtype=float), columns=features)
+        for c, idx in cats.items():
+            codes = frame[c].to_numpy()
+            ok = ~np.isnan(codes) & (codes >= 0) & (codes < len(idx))
+            labels = np.full(len(codes), None, dtype=object)
+            labels[ok] = idx.to_numpy()[codes[ok].round().astype(int)]
+            frame[c] = labels
+        for c in features:
+            if c not in cats:
+                frame[c] = frame[c].astype(X_train[c].dtype) if not frame[c].isna().any() else frame[c]
+        return frame
+
+    def predict(data):
+        return pipe.predict_proba(decode(data))[:, 1]
+
+    bg_frame = encode(bg_frame)
+
+    est = pipe.steps[-1][1]
+    if hasattr(est, "n_jobs"):
+        est.n_jobs = 1  # SHAP makes many small predict calls; process start-up per call would dominate
     picked, probs, y = _select_rows(m, rows, selection)
     global_X = X_test.sample(min(200, len(X_test)), random_state=11) if len(X_test) > 200 else X_test
-    try:
-        explainer = shap.Explainer(predict, bg_frame, algorithm="permutation" if len(features) > 1 else "auto")
-        evals = max(2 * len(features) + 1, 100)
-        gv = explainer(global_X, max_evals=evals)
-        g = np.asarray(gv.values)
-        if g.ndim == 3:
-            g = g[:, :, 0]
-        local_X = X_test.iloc[picked]
-        lv = explainer(local_X, max_evals=evals)
-        arr = np.asarray(lv.values)
-        if arr.ndim == 3:
-            arr = arr[:, :, 0]
-        base_values = np.asarray(lv.base_values).reshape(-1)
-    except Exception as exc:
-        raise ValueError(f"SHAP explanation failed: {exc}")
+    tree_vals = _tree_shap(shap, pipe, features, global_X, X_test.iloc[picked]) if hasattr(est, "estimators_") else None
+    if tree_vals is not None:
+        g, arr, base_values = tree_vals
+    else:
+        g, arr, base_values = _permutation_shap(shap, predict, encode, bg_frame, features, global_X, X_test.iloc[picked])
+
     mean_abs = np.abs(g).mean(axis=0)
     total = float(mean_abs.sum()) or 1.0
     effects = {e["feature"]: e for e in m.get("meta", {}).get("feature_effects", [])}
@@ -267,7 +288,7 @@ def explain_model(model_id, rows=3, selection="extremes", background="median"):
                       "values": values,
                       "contributions": [{"feature": f, "shap_value": round(float(v), 6)}
                                         for f, v in sorted(zip(features, arr[i]), key=lambda z: abs(z[1]), reverse=True)]})
-    return {"model_id": model_id, "method": "SHAP permutation explainer (model-agnostic)",
+    return {"model_id": model_id, "method": "SHAP tree explainer (exact for tree ensembles)" if tree_vals is not None else "SHAP permutation explainer (model-agnostic)",
             "background": "training set median" if background == "median" else f"{len(bg_frame)}-row training sample",
             "selection": selection, "rows_explained": len(local), "global_rows": int(len(global_X)),
             "base_value": round(float(predict(bg_frame).mean()), 6),
@@ -283,3 +304,52 @@ def out_of_time_report(model_id, threshold=.5):
     return {"model_id": model_id, "strategy": "chronological holdout", "time_column": m["time_column"],
             "cutoff": m["cutoff"], "metrics": validate_model(model_id, threshold)["metrics"],
             "note": "The latest chronological segment was held out from model fitting."}
+
+
+def _permutation_shap(shap, predict, encode, bg_frame, features, global_X, local_X):
+    try:
+        explainer = shap.Explainer(predict, bg_frame, algorithm="permutation" if len(features) > 1 else "auto")
+        evals = max(2 * len(features) + 1, 100)
+        g = np.asarray(explainer(encode(global_X), max_evals=evals, silent=True).values)
+        if g.ndim == 3:
+            g = g[:, :, 0]
+        lv = explainer(encode(local_X), max_evals=evals, silent=True)
+        arr = np.asarray(lv.values)
+        if arr.ndim == 3:
+            arr = arr[:, :, 0]
+        return g, arr, np.asarray(lv.base_values).reshape(-1)
+    except Exception as exc:
+        raise ValueError(f"SHAP explanation failed: {exc}")
+
+
+def _tree_shap(shap, pipe, features, global_X, local_X):
+    """Exact, fast SHAP for tree ensembles. One-hot columns are summed back into their source column."""
+    try:
+        pre, est = pipe[:-1], pipe.steps[-1][1]
+        names = list(pre.get_feature_names_out())
+        owner = []
+        for n in names:
+            raw = n.split("__", 1)[-1]
+            match = [f for f in features if raw == f or raw.startswith(f + "_")]
+            owner.append(features.index(max(match, key=len)) if match else None)
+        if any(o is None for o in owner):
+            return None
+        explainer = shap.TreeExplainer(est)
+
+        def run(frame):
+            Xt = pre.transform(frame[features])
+            Xt = Xt.toarray() if hasattr(Xt, "toarray") else np.asarray(Xt)
+            v = np.asarray(explainer.shap_values(Xt, check_additivity=False))
+            if v.ndim == 3:  # (rows, columns, classes) or (classes, rows, columns)
+                v = v[:, :, 1] if v.shape[-1] == 2 else v[1]
+            out = np.zeros((v.shape[0], len(features)))
+            for j, o in enumerate(owner):
+                out[:, o] += v[:, j]
+            return out
+
+        ev = np.asarray(explainer.expected_value).reshape(-1)
+        base = float(ev[1] if len(ev) > 1 else ev[0])
+        arr = run(local_X)
+        return run(global_X), arr, np.full(arr.shape[0], base)
+    except Exception:
+        return None

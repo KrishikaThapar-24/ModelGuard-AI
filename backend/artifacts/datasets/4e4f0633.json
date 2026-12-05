@@ -1,0 +1,1 @@
+{"dataset_id": "4e4f0633", "filename": "credit_demo.csv", "target": "default", "group_column": "region", "time_column": "application_date", "rows": 1200, "columns": 9, "created_at": "2026-12-04T16:42:48.753618+00:00"}

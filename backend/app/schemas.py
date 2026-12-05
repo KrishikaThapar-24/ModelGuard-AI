@@ -10,6 +10,7 @@ class TrainRequest(BaseModel):
     random_state: int = 42
     time_column: Optional[str] = None
     group_column: Optional[str] = None
+    target: Optional[str] = None
     actor: Optional[str] = None
 
 

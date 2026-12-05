@@ -42,6 +42,76 @@ def _is_date(series: pd.Series) -> bool:
     return bool(parsed.notna().mean() > 0.9)
 
 
+POSITIVE_WORDS = {"1", "yes", "y", "true", "t", "bad", "default", "defaulted", "charged off", "fraud", "churn",
+                  "churned", "positive", "pos", "risk", "high", "late", "delinquent", "fail", "failed", "event"}
+TARGET_NAMES = ["default", "target", "label", "y", "class", "outcome", "is_default", "bad", "fraud", "churn",
+                "loan_status", "risk", "seriousdlqin2yrs", "defaulted", "default_flag", "status"]
+
+
+def encode_target(y: pd.Series):
+    """Map a two-valued target to 0/1. Returns (encoded series, positive label as text)."""
+    vals = pd.Series(y).dropna().unique().tolist()
+    if len(vals) != 2:
+        raise ValueError(f"Target must have exactly two values; found {len(vals)}. Pick a binary column such as default (0/1) or Yes/No.")
+    as_num = pd.to_numeric(pd.Series(vals), errors="coerce")
+    if as_num.notna().all() and set(as_num.tolist()) == {0.0, 1.0}:
+        return pd.to_numeric(y).astype("Int64"), "1"
+    words = {str(v).strip().lower(): v for v in vals}
+    hit = [orig for w, orig in words.items() if w in POSITIVE_WORDS]
+    if len(hit) == 1:
+        positive = hit[0]
+    else:
+        counts = pd.Series(y).value_counts()
+        positive = counts.index[-1]  # minority class is the risk event
+    return (pd.Series(y) == positive).astype("Int64").where(pd.Series(y).notna()), str(positive)
+
+
+def guess_target(df: pd.DataFrame):
+    lower = {c.lower().strip(): c for c in df.columns}
+    for name in TARGET_NAMES:
+        c = lower.get(name)
+        if c is not None and df[c].dropna().nunique() == 2:
+            return c
+    binary = [c for c in df.columns if df[c].dropna().nunique() == 2]
+    return binary[-1] if binary else None
+
+
+def guess_time_column(df: pd.DataFrame, exclude=()):
+    for c in df.columns:
+        if c in exclude or df[c].dtype.kind in "biuf":
+            continue
+        if any(k in c.lower() for k in ("date", "time", "month", "period", "issue_d")):
+            parsed = pd.to_datetime(df[c], errors="coerce")
+            if parsed.notna().sum() >= 20:
+                return c
+    return None
+
+
+ID_NAMES = ("id", "uuid", "guid", "key", "index", "unnamed: 0")
+
+
+def to_number(col: pd.Series) -> pd.Series:
+    return pd.to_numeric(col.astype(str).str.strip().replace({"": None, "nan": None, "None": None}), errors="coerce")
+
+
+def feature_issue(name: str, col: pd.Series):
+    """None if the column can be used as is; 'numeric_text' if it is numbers stored as text;
+    otherwise the reason it is left out of the model (id, free_text, constant)."""
+    n = int(col.notna().sum())
+    if col.dtype == object and n and to_number(col).notna().sum() >= 0.95 * n:
+        return "numeric_text"
+    uniq = col.nunique(dropna=True)
+    low = str(name).lower().strip()
+    id_name = low in ID_NAMES or low.endswith("_id") or low.endswith(" id") or (low.endswith("id") and len(low) <= 12)
+    if id_name and uniq > 0.5 * n:
+        return "id"
+    if col.dtype == object and n and (uniq > 0.5 * n or uniq > 200):
+        return "free_text"
+    if uniq <= 1:
+        return "constant"
+    return None
+
+
 def column_profile(df: pd.DataFrame, target=None, group_column=None, time_column=None):
     """Type, role, missingness and a compact range summary for every column."""
     cols = []
@@ -55,6 +125,9 @@ def column_profile(df: pd.DataFrame, target=None, group_column=None, time_column
             role = "fairness_group"
         elif name == time_column:
             role = "time_column"
+        issue = feature_issue(name, s) if role == "feature" else None
+        if issue == "numeric_text":
+            s = to_number(s)
         if pd.api.types.is_integer_dtype(s) or (pd.api.types.is_float_dtype(s) and s.dropna().mod(1).eq(0).all() and s.nunique() < 50):
             kind = "integer"
         elif pd.api.types.is_numeric_dtype(s):
@@ -65,6 +138,10 @@ def column_profile(df: pd.DataFrame, target=None, group_column=None, time_column
             kind = "category"
         item = {"name": name, "type": kind, "role": role, "missing": missing,
                 "unique": int(s.nunique(dropna=True))}
+        if issue == "numeric_text":
+            item["note"] = "numbers stored as text, converted"
+        elif issue:
+            item["excluded"] = {"id": "identifier", "free_text": "free text", "constant": "constant"}[issue]
         clean = s.dropna()
         if kind in ("integer", "float") and len(clean):
             item.update({"min": float(clean.min()), "max": float(clean.max()), "mean": float(clean.mean())})
@@ -95,10 +172,15 @@ def profile(df: pd.DataFrame, target=None, group_column=None, time_column=None):
         "sample": df.head(5).replace({np.nan: None}).to_dict(orient="records"),
     }
     if target and target in df.columns:
-        y = pd.to_numeric(df[target], errors="coerce")
-        if y.notna().any():
-            out["target_rate"] = round(float(y.mean()), 4)
-            out["target_positives"] = int(y.sum())
+        try:
+            y, positive = encode_target(df[target])
+            y = y.dropna()
+            if len(y):
+                out["target_rate"] = round(float(y.mean()), 4)
+                out["target_positives"] = int(y.sum())
+                out["positive_label"] = positive
+        except ValueError as exc:
+            out["target_error"] = str(exc)
     return out
 
 

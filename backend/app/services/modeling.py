@@ -12,7 +12,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from .data import ARTIFACT_DIR, get_dataset, update_dataset_settings
+from .data import ARTIFACT_DIR, encode_target, feature_issue, get_dataset, to_number, update_dataset_settings
 from .registry import register_model, save_model_meta
 
 MODELS = {}
@@ -55,9 +55,33 @@ def _feature_effects(pipeline, features):
     return rows
 
 
+def _clean_features(X: pd.DataFrame):
+    """Make an arbitrary CSV safe to model: numbers stored as text become numbers, and
+    identifier / free-text / constant columns are dropped because they cannot generalise."""
+    X = X.copy()
+    steps, converted, dropped = [], [], []
+    for c in list(X.columns):
+        issue = feature_issue(c, X[c])
+        if issue == "numeric_text":
+            X[c] = to_number(X[c])
+            converted.append(c)
+        elif issue:
+            dropped.append(c)
+    if converted:
+        steps.append({"step": "Convert numeric text", "detail": ", ".join(converted)})
+    if dropped:
+        X = X.drop(columns=dropped)
+        steps.append({"step": "Drop ID / free-text / constant columns", "detail": ", ".join(dropped)})
+    return X, steps
+
+
 def train_model(dataset_id: str, model_type: str, test_size: float, random_state: int, time_column=None,
-                group_column=None, actor=None):
+                group_column=None, actor=None, target=None):
     item = get_dataset(dataset_id)
+    if target and target != item["target"]:
+        if target not in item["df"].columns:
+            raise ValueError(f"Target column '{target}' does not exist.")
+        update_dataset_settings(dataset_id, target=target)
     df, target = item["df"].copy(), item["target"]
     if group_column is not None:
         if group_column and group_column not in df.columns:
@@ -68,10 +92,9 @@ def train_model(dataset_id: str, model_type: str, test_size: float, random_state
     y = df[target]
     if y.isna().any():
         raise ValueError("Target contains missing values. Clean the target before training.")
-    vals = set(pd.Series(y).unique().tolist())
-    if vals != {0, 1} and vals != {0.0, 1.0} and vals != {"0", "1"}:
-        raise ValueError("Target must be binary and encoded as 0 and 1 (1 = default/risk event).")
+    y, positive_label = encode_target(y)
     y = y.astype(int)
+    df[target] = y
     if time_column and time_column not in df.columns:
         raise ValueError("Selected time column does not exist.")
     excluded = [target]
@@ -81,11 +104,12 @@ def train_model(dataset_id: str, model_type: str, test_size: float, random_state
     if time_column and time_column not in excluded:
         excluded.append(time_column)
     X = df.drop(columns=excluded)
+    X, cleaning = _clean_features(X)
     if X.shape[1] == 0:
         raise ValueError("No usable feature columns remain.")
     numeric = list(X.select_dtypes(include=np.number).columns)
     categorical = [c for c in X.columns if c not in numeric]
-    transformers, steps = [], []
+    transformers, steps = [], list(cleaning)
     if numeric:
         transformers.append(("num", Pipeline([("imputer", SimpleImputer(strategy="median")),
                                               ("scale", StandardScaler())]), numeric))
@@ -135,7 +159,7 @@ def train_model(dataset_id: str, model_type: str, test_size: float, random_state
         "model_id": model_id, "model_type": model_type, "label": MODEL_LABELS[model_type],
         "version": version, "dataset_id": dataset_id, "dataset_name": item.get("filename", dataset_id),
         "dataset_rows": int(len(df)), "dataset_columns": int(len(df.columns)),
-        "target": target, "group_column": group_col, "time_column": time_column or None,
+        "target": target, "positive_label": positive_label, "group_column": group_col, "time_column": time_column or None,
         "split_strategy": split_strategy, "cutoff": cutoff, "test_size": test_size,
         "random_state": random_state, "features": features,
         "numeric_features": numeric, "categorical_features": categorical,
